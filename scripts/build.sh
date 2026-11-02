@@ -43,6 +43,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
+  <key>CMPromo</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>Claude Monitoring wechselt zu dem Terminal-Fenster, in dem deine Claude-Code-Session laeuft.</string>
   <key>NSHumanReadableCopyright</key><string>Raving Fans</string>

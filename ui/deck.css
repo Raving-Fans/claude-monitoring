@@ -211,3 +211,15 @@ body.mini .deck{display:none}
 .mwarn,.warn{font-size:10.5px;line-height:1.35;color:var(--ask);background:var(--ask-soft);border-radius:9px;padding:6px 9px}
 .mwarn{margin-top:4px}
 .warn{font-size:12.5px;margin:4px 6px 10px}
+
+/* Hinweis-Kachel von Raving Fans (nur oeffentliche Version) */
+.mpromo{overflow:hidden;transition:height .28s var(--ease),opacity .22s ease}
+.mpromo.gone{display:none}
+.mpin{display:flex;align-items:center;gap:8px;margin-top:4px;padding:8px 9px 8px 11px;border-radius:11px;background:var(--grad);color:#fff;cursor:pointer;transition:filter .2s ease}
+.mpin:hover{filter:brightness(1.12)}
+.mptext{flex:1;min-width:0}
+.mptitle{font-weight:700;font-size:12px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mpsub{font-size:10.5px;line-height:1.3;margin-top:1px;color:#FFFFFFD9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mpsub u{text-decoration-color:#FFFFFF80;text-underline-offset:2px;color:#fff;font-weight:700}
+.mpx{flex:none;width:18px;height:18px;border-radius:6px;display:grid;place-items:center;font-size:9px;color:#FFFFFFB3;transition:background .15s,color .15s}
+.mpx:hover{background:#FFFFFF26;color:#fff}

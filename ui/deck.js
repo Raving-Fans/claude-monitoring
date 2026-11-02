@@ -117,11 +117,12 @@
   // Die Kacheln werden nicht neu geschrieben, sondern abgeglichen: neue gleiten herein,
   // erledigte klappen weich zu, verschobene wandern (FLIP). Die Fensterhoehe folgt per ResizeObserver.
   const ANIM = 280;
-  let miniBuilt = false, mwrap, mcounts, mtiles, mwarn, mbg, mempty;
+  let miniBuilt = false, mwrap, mcounts, mtiles, mwarn, mbg, mempty, mpromo;
   function buildMini() {
     document.body.innerHTML = `<div class="mini-wrap">
       <div class="mhead"><img src="img/logo.png" alt=""><span class="mt">Claude <span class="g">Monitoring</span></span><span class="mcounts"></span><span class="chev">▼</span></div>
-      <div class="mbody"><div class="mwarn gone"></div><div class="mtiles"></div><div class="mempty gone">Keine offene Session.</div><div class="mbg gone"></div></div>
+      <div class="mbody"><div class="mwarn gone"></div><div class="mtiles"></div><div class="mempty gone">Keine offene Session.</div><div class="mbg gone"></div>
+        <div class="mpromo gone"><div class="mpin"><div class="mptext"><div class="mptitle">Hey, mehr Prozesse automatisieren?</div><div class="mpsub">Melde dich bei Timon: <u>raving-fans.de</u></div></div><span class="mpx" title="Ausblenden">✕</span></div></div></div>
       <div class="mtoast" id="mtoast"></div></div>`;
     mwrap = document.querySelector('.mini-wrap');
     mcounts = mwrap.querySelector('.mcounts');
@@ -129,6 +130,7 @@
     mwarn = mwrap.querySelector('.mwarn');
     mbg = mwrap.querySelector('.mbg');
     mempty = mwrap.querySelector('.mempty');
+    mpromo = mwrap.querySelector('.mpromo');
     const ro = new ResizeObserver(() => reportMiniSize());
     ro.observe(mwrap);
     window.addEventListener('resize', () => { lastH = -1; reportMiniSize(); });
@@ -187,6 +189,7 @@
     if (bgWork && mbg.innerHTML !== bgText) mbg.innerHTML = bgText;
     setVisible(mbg, !!bgWork);
     setVisible(mempty, !tiles.length);
+    setVisible(mpromo, !!state.promo);
 
     // FIRST: Positionen der bleibenden Kacheln merken
     const existing = new Map();
@@ -336,6 +339,11 @@
 
   document.addEventListener('click', (e) => {
     if (!MINI) return;
+    if (e.target.closest('.mpromo')) {
+      bridge({ a: 'promo', act: e.target.closest('.mpx') ? 'close' : 'open' });
+      state.promo = false; render();
+      return;
+    }
     const tile = e.target.closest('.tile');
     if (tile) { jump(tile.dataset.id); return; }
     if (e.target.closest('.mhead')) Deck.toggleCollapse();

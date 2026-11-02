@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
     private var notificationsReady = false
     private var signalSources: [DispatchSourceSignal] = []
     private var uiURL: URL!
+    private var promoOn = false
 
     let deckDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude-deck")
     var configURL: URL { deckDir.appendingPathComponent("config.json") }
@@ -214,6 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
             ])
         }
         var payload: [String: Any] = ["now": now, "sessions": list]
+        if promoOn { payload["promo"] = true }
         if case .unreadable(let why) = marks.status { payload["warning"] = why }
         guard let data = try? JSONSerialization.data(withJSONObject: payload), let json = String(data: data, encoding: .utf8) else { return }
         if !force && json == lastRenderedJSON { return }
@@ -251,6 +253,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
     private func housekeeping() {
         let now = Date().timeIntervalSince1970
         var changed = false
+        let p = promoVisible(now)
+        if p != promoOn { promoOn = p; changed = true }
         for s in store.sessions.values {
             if s.pid > 0 && s.processAlive {
                 let alive = kill(pid_t(s.pid), 0) == 0 || errno == EPERM
@@ -373,6 +377,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
             if let ev = NSApp.currentEvent, let view = from.webView as NSView? { NSMenu.popUpContextMenu(buildMenu(), with: ev, for: view) }
         case "open-full":
             full.show()
+        case "promo":
+            let now = Date().timeIntervalSince1970
+            let opened = (payload["act"] as? String) == "open"
+            if opened, let url = URL(string: AppDelegate.promoURL) { NSWorkspace.shared.open(url) }
+            config.promoShownAt = nil
+            config.promoNextAt = now + (opened ? 14 : 7) * 86400
+            config.save(to: configURL)
+            promoOn = false
+            scheduleRender(force: true)
         case "hide":
             if from.mode == .full { full.hide() }
         case "quit":
@@ -380,6 +393,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
         default:
             break
         }
+    }
+
+    // MARK: Hinweis-Kachel von Raving Fans
+    // Nur wenn der Build CMPromo setzt (oeffentliche Version) und config.promo nicht aus ist.
+    // Erstmals nach einem Tag, dann 30 Minuten sichtbar. Ohne Reaktion wieder nach 3 Tagen,
+    // nach Wegklicken nach 7, nach Klick auf den Link nach 14 Tagen.
+    static let promoURL = "https://raving-fans.de/?utm_source=claude-monitoring&utm_medium=widget"
+
+    private func promoVisible(_ now: Double) -> Bool {
+        guard (Bundle.main.object(forInfoDictionaryKey: "CMPromo") as? Bool) == true, config.promo else { return false }
+        guard let next = config.promoNextAt else {
+            config.promoNextAt = now + 86400; config.save(to: configURL); return false
+        }
+        if let shown = config.promoShownAt {
+            if now - shown < 1800 { return true }
+            config.promoShownAt = nil; config.promoNextAt = now + 3 * 86400; config.save(to: configURL); return false
+        }
+        if now >= next { config.promoShownAt = now; config.save(to: configURL); return true }
+        return false
     }
 
     private func jsString(_ s: String) -> String {

@@ -12,6 +12,9 @@ struct Config: Codable {
     var miniAnchor: [Double]? = nil     // unten rechts in Bildschirmkoordinaten, gespeichert nach dem Verschieben
     var miniCollapsed: Bool = false
     var menuBarIcon: Bool = false
+    var promo: Bool = true              // Hinweis-Kachel von Raving Fans (nur oeffentliche Version, siehe CMPromo)
+    var promoNextAt: Double? = nil
+    var promoShownAt: Double? = nil
 
     init() {}
 
@@ -29,6 +32,9 @@ struct Config: Codable {
         miniAnchor = try c.decodeIfPresent([Double].self, forKey: .miniAnchor)
         miniCollapsed = try c.decodeIfPresent(Bool.self, forKey: .miniCollapsed) ?? miniCollapsed
         menuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .menuBarIcon) ?? menuBarIcon
+        promo = try c.decodeIfPresent(Bool.self, forKey: .promo) ?? promo
+        promoNextAt = try c.decodeIfPresent(Double.self, forKey: .promoNextAt)
+        promoShownAt = try c.decodeIfPresent(Double.self, forKey: .promoShownAt)
     }
 
     static func load(from url: URL) -> Config {

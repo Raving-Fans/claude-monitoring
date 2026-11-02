@@ -55,6 +55,10 @@ Im großen Deck: `↑` `↓` wählen, `↩` reinspringen, `⌫` abhaken, `R` umb
 
 In `~/.claude-deck/config.json`, zum Beispiel `"hotkey": "cmd+shift+k"`, `"theme": "dark"` (auto, light, dark), `"miniWidth": 320`, `"notify": false` oder `"menuBarIcon": true`. Danach Rechtsklick auf die Kopfzeile und "Konfiguration neu laden".
 
+### Ein kleiner Hinweis von uns
+
+Ab und zu, höchstens alle paar Tage für eine halbe Stunde, erscheint unten im Widget eine Kachel von Raving Fans mit einem Link zu unserer Website. Das ist der Deal für ein Werkzeug, das nichts kostet. Ein Klick aufs ✕ blendet sie für eine Woche aus. Ganz abschalten: `"promo": false` in `config.json`.
+
 ## Wie es funktioniert
 
 1. Claude Code ruft bei jedem Schritt einer Session sogenannte Hooks auf. Claude Monitoring hängt dort ein kleines Skript ein, das eine kurze Zeile nach `~/.claude-deck/events.jsonl` schreibt. Es läuft im Hintergrund, bremst die Session nicht und gibt Claude nichts zurück.
