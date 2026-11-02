@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Monitoring</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="deck.css">
+</head>
+<body>
+<div class="deck" id="deck">
+  <header class="hdr">
+    <div class="brand">
+      <img src="img/logo.png" alt="" width="30" height="30">
+      <h1 class="t">Claude <span class="g">Monitoring</span></h1>
+    </div>
+    <div class="counts" id="counts"></div>
+    <div class="hint" id="hotkey"></div>
+  </header>
+
+  <main id="list" class="list"></main>
+
+  <footer class="foot">
+    <span><kbd>↑</kbd><kbd>↓</kbd> wählen</span>
+    <span><kbd>↩</kbd> reinspringen</span>
+    <span><kbd>⌫</kbd> abhaken</span>
+    <span><kbd>R</kbd> umbenennen</span>
+    <span><kbd>esc</kbd> schließen</span>
+  </footer>
+  <div class="toast" id="toast"></div>
+</div>
+<script src="deck.js"></script>
+</body>
+</html>

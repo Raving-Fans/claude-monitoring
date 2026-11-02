@@ -1,0 +1,124 @@
+#!/bin/bash
+# Claude Monitoring installieren (oder neu installieren).
+#   curl -fsSL https://raw.githubusercontent.com/Raving-Fans/claude-monitoring/main/install.sh | bash
+#
+# Was passiert:
+#   1. Quellcode nach ~/.claude-deck/src klonen (oder aktualisieren)
+#   2. App lokal bauen (Xcode Command Line Tools) und nach ~/Applications kopieren
+#   3. Hooks in ~/.claude/settings.json eintragen, vorher Backup daneben
+#   4. Autostart und automatische Updates per LaunchAgent, dann starten
+#
+# Umgebungsvariablen (nur fuer Tests): CM_REPO_URL (anderes Repo), CM_TEST=1 (kein launchctl, kein Start)
+set -euo pipefail
+
+main() {
+  local REPO_URL="${CM_REPO_URL:-https://github.com/Raving-Fans/claude-monitoring.git}"
+  local DATA="$HOME/.claude-deck"
+  local SRC="$DATA/src"
+  local APP_DST="$HOME/Applications/Claude Monitoring.app"
+  local HOOK_DST="$HOME/.claude/hooks/session-deck.sh"
+  local TEST="${CM_TEST:-}"
+
+  echo "Claude Monitoring wird installiert."
+  echo "1/5 Voraussetzungen prüfen"
+  [ "$(uname -s)" = "Darwin" ] || { echo "   Läuft nur auf macOS."; exit 1; }
+  local major; major=$(sw_vers -productVersion | cut -d. -f1)
+  if [ "${major:-0}" -lt 13 ]; then echo "   macOS 13 oder neuer nötig."; exit 1; fi
+  if ! xcode-select -p >/dev/null 2>&1 || ! command -v swiftc >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
+    echo "   Die Xcode Command Line Tools fehlen (gratis von Apple, darin stecken Swift und git)."
+    echo "   Gleich öffnet sich ein Fenster von macOS. Dort auf Installieren klicken (5 bis 10 Minuten)."
+    echo "   Danach diesen Befehl noch einmal ausführen."
+    xcode-select --install >/dev/null 2>&1 || true
+    exit 1
+  fi
+  if ! command -v jq >/dev/null 2>&1; then
+    echo "   jq fehlt (ab macOS 15 eingebaut). Installieren mit: brew install jq"
+    echo "   Danach diesen Befehl noch einmal ausführen."
+    exit 1
+  fi
+  if [ ! -d "$HOME/.claude" ] && ! command -v claude >/dev/null 2>&1 && [ ! -d "/Applications/Claude.app" ]; then
+    echo "   Hinweis: Claude Code wurde nicht gefunden. Das Widget zeigt erst etwas, wenn Claude Code läuft."
+  fi
+  echo "   macOS $(sw_vers -productVersion), Swift, git und jq vorhanden"
+
+  echo "2/5 Quellcode holen"
+  mkdir -p "$DATA"; chmod 700 "$DATA"
+  if [ -d "$SRC/.git" ]; then
+    git -C "$SRC" fetch -q origin main
+    git -C "$SRC" reset -q --hard origin/main
+  else
+    rm -rf "$SRC"
+    git clone -q --depth 1 --branch main "$REPO_URL" "$SRC"
+  fi
+  echo "   Stand $(git -C "$SRC" rev-parse --short HEAD)"
+
+  echo "3/5 App bauen (dauert etwa eine Minute)"
+  if ! "$SRC/scripts/build.sh" > "$DATA/build.log" 2>&1; then
+    echo "   Build fehlgeschlagen. Details: $DATA/build.log"; exit 1
+  fi
+  mkdir -p "$HOME/Applications"
+  if [ -z "$TEST" ] && pgrep -x SessionDeck >/dev/null; then pkill -x SessionDeck || true; sleep 0.5; fi
+  rm -rf "$APP_DST"; cp -R "$SRC/build/Claude Monitoring.app" "$APP_DST"
+  rm -rf "$HOME/Applications/Session Deck.app"   # alter Name aus frueheren Versionen
+  echo "   App liegt in ~/Applications"
+
+  echo "4/5 Hooks in Claude Code eintragen"
+  mkdir -p "$HOME/.claude/hooks"
+  cp "$SRC/hook/session-deck.sh" "$HOOK_DST"; chmod +x "$HOOK_DST"
+  echo "$SRC" > "$DATA/repo"
+  python3 -I "$SRC/scripts/hooks.py" add
+
+  echo "5/5 Autostart, Updates und Start"
+  if [ -n "$TEST" ]; then echo "   Testlauf: launchctl und Start übersprungen"; echo "Fertig (Test)."; return 0; fi
+  install_agents "$APP_DST" "$SRC"
+  sleep 1
+  if pgrep -x SessionDeck >/dev/null; then
+    echo ""
+    echo "Fertig. Claude Monitoring läuft unten rechts auf deinem Bildschirm."
+    echo "Laufende Claude-Code-Sessions erscheinen nach ihrem nächsten Prompt, neue sofort."
+    echo "Großes Deck: Control + Option + Leertaste. Rechtsklick auf die Kopfzeile öffnet das Menü."
+    echo "Deinstallieren: bash ~/.claude-deck/src/uninstall.sh"
+  else
+    echo "Die App ist nicht gestartet. Details: ~/.claude-deck/app.log"; exit 1
+  fi
+}
+
+install_agents() {
+  local app="$1" src="$2" uid; uid=$(id -u)
+  local agents="$HOME/Library/LaunchAgents"
+  mkdir -p "$agents"
+  launchctl bootout "gui/$uid/de.raving-fans.session-deck" >/dev/null 2>&1 || true
+  cat > "$agents/de.raving-fans.session-deck.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>de.raving-fans.session-deck</string>
+  <key>ProgramArguments</key><array><string>$app/Contents/MacOS/SessionDeck</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardErrorPath</key><string>$HOME/.claude-deck/app.log</string>
+</dict></plist>
+PLIST
+  launchctl bootstrap "gui/$uid" "$agents/de.raving-fans.session-deck.plist"
+
+  # Updates: alle 6 Stunden und beim Anmelden auf GitHub nachsehen
+  launchctl bootout "gui/$uid/de.raving-fans.session-deck.update" >/dev/null 2>&1 || true
+  cat > "$agents/de.raving-fans.session-deck.update.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>de.raving-fans.session-deck.update</string>
+  <key>ProgramArguments</key><array><string>/bin/bash</string><string>$src/scripts/update.sh</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>StartInterval</key><integer>21600</integer>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>10</integer>
+</dict></plist>
+PLIST
+  launchctl bootstrap "gui/$uid" "$agents/de.raving-fans.session-deck.update.plist"
+}
+
+# Alles steckt in Funktionen: bei curl | bash liest bash so erst das ganze Skript, bevor etwas laeuft.
+main "$@"
