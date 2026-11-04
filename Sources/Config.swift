@@ -12,6 +12,7 @@ struct Config: Codable {
     var miniAnchor: [Double]? = nil     // unten rechts in Bildschirmkoordinaten, gespeichert nach dem Verschieben
     var miniCollapsed: Bool = false
     var menuBarIcon: Bool = false
+    var unreadMaxDays: Int = 7          // ungelesene Chats der Claude-App bis zu so viele Tage alt zeigen
     var promo: Bool = true              // Hinweis-Kachel von Raving Fans (nur oeffentliche Version, siehe CMPromo)
     var promoNextAt: Double? = nil
     var promoShownAt: Double? = nil
@@ -32,6 +33,7 @@ struct Config: Codable {
         miniAnchor = try c.decodeIfPresent([Double].self, forKey: .miniAnchor)
         miniCollapsed = try c.decodeIfPresent(Bool.self, forKey: .miniCollapsed) ?? miniCollapsed
         menuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .menuBarIcon) ?? menuBarIcon
+        unreadMaxDays = try c.decodeIfPresent(Int.self, forKey: .unreadMaxDays) ?? unreadMaxDays
         promo = try c.decodeIfPresent(Bool.self, forKey: .promo) ?? promo
         promoNextAt = try c.decodeIfPresent(Double.self, forKey: .promoNextAt)
         promoShownAt = try c.decodeIfPresent(Double.self, forKey: .promoShownAt)

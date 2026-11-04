@@ -51,6 +51,13 @@ Im großen Deck: `↑` `↓` wählen, `↩` reinspringen, `⌫` abhaken, `R` umb
 | Dunkelblau | In der Claude-Desktop-App von dir als ungelesen markiert |
 | Grau | Beendet |
 
+### Was als offen gilt
+
+- Fertig, Rückfrage und Fehler bleiben stehen, bis du den Chat angesehen hast. Auch wenn du die Claude-App zwischendurch beendest oder den Mac neu startest (bis zu 7 Tage).
+- Einen alten Chat in der App anzuklicken ändert nichts an seinem Status.
+- Laufende Chats ohne neues Ergebnis blendet das Widget aus, damit nur bleibt, was dich braucht.
+- Was "gelesen" heißt, entscheidet der blaue Punkt der Claude-Desktop-App. Ungelesene Chats erscheinen als "Fertig", auch wenn sie vor der Installation entstanden sind. Geplante Aufgaben bleiben draußen, ebenso Chats, die älter als `unreadMaxDays` sind (Standard 7 Tage).
+
 ### Einstellungen
 
 In `~/.claude-deck/config.json`, zum Beispiel `"hotkey": "cmd+shift+k"`, `"theme": "dark"` (auto, light, dark), `"miniWidth": 320`, `"notify": false` oder `"menuBarIcon": true`. Danach Rechtsklick auf die Kopfzeile und "Konfiguration neu laden".

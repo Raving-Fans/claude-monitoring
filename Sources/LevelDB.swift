@@ -223,6 +223,8 @@ final class UnreadMarks {
     private var tableCache: [String: LevelDB.Hit?] = [:]
     private var lastSignature = ""
     private(set) var explicit: [String] = []
+    private(set) var auto: Set<String> = []      // blauer Punkt, von der App gesetzt (enthaelt auch Routinen)
+    private(set) var loaded = false              // mindestens einmal erfolgreich gelesen
     private(set) var status: Status = .ok
 
     init() {
@@ -257,7 +259,11 @@ final class UnreadMarks {
             guard let ids = state["explicitUnreadIds"] as? [String] else {
                 return set(explicit, .unreadable("Feld für markierte Chats fehlt"))
             }
-            return set(ids, .ok)
+            let autoIds = Set((state["unreadIds"] as? [String]) ?? [])
+            let autoChanged = autoIds != auto
+            auto = autoIds
+            loaded = true
+            return set(ids, .ok) || autoChanged
         } catch {
             // Datei gerade in Bearbeitung (Kompaktierung): beim naechsten Durchlauf erneut.
             return false

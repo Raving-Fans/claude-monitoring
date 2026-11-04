@@ -39,6 +39,10 @@ struct Session: Codable {
     var processAlive: Bool = true
     var pendingAsk: String?     // ask aus wrap_up, bis Stop kommt
     var lastSeenFocusMs: Double?
+    var appUnreadSeen: Bool?    // stand schon mit blauem Punkt in der Claude-App
+
+    /// Ergebnis liegt vor und wurde noch nicht angesehen.
+    var isOpenResult: Bool { !acknowledged && (phase == .done || phase == .question || phase == .error) }
 
     var hostId: String? { env["host"] }
     var isDesktop: Bool { env["entry"] == "claude-desktop" || hostId != nil }
@@ -104,7 +108,9 @@ final class Store {
 
         switch e.ev {
         case "SessionStart":
-            if s.phase == .ended { s.phase = .idle }
+            // Ein Fortsetzen (z. B. Chat in der App angeklickt) aendert nichts am Ergebnis:
+            // Fertig, Rueckfrage und Fehler bleiben stehen, bis du sie angesehen hast.
+            if s.phase == .ended || s.phase == .working || s.phase == .permission { s.phase = .idle }
             if s.phase == .idle { s.activity = e.str("source") == "resume" ? "Fortgesetzt" : "Gestartet" }
         case "UserPromptSubmit":
             let p = e.str("prompt") ?? ""
@@ -187,9 +193,12 @@ final class Store {
             s.activity = "Abgebrochen: \(e.str("error") ?? "Fehler")"
             s.detail = e.str("last")
         case "SessionEnd":
-            s.phase = .ended
-            s.activity = "Beendet"
+            // Prozess ist weg (auch wenn nur die Claude-App beendet wurde). Ein offenes Ergebnis bleibt.
             s.processAlive = false
+            if !(s.phase == .done || s.phase == .question || s.phase == .error) {
+                s.phase = .ended
+                s.activity = "Beendet"
+            }
         default:
             break
         }
@@ -232,28 +241,43 @@ final class Store {
         sessions[sid] = s
     }
 
-    func updateMeta(_ sid: String, title: String?, focusMs: Double?, archived: Bool) {
+    /// appUnread: blauer Punkt der Claude-App (nil = unbekannt, z. B. Speicher nicht lesbar).
+    func updateMeta(_ sid: String, title: String?, focusMs: Double?, archived: Bool, appUnread: Bool? = nil) {
         guard var s = sessions[sid] else { return }
         if archived { sessions.removeValue(forKey: sid); return }
         if let t = title, !t.isEmpty { s.title = t }
+        var seenAfterFinish = false
         if let f = focusMs {
             s.lastSeenFocusMs = f
-            // Die Session wurde nach dem Fertigwerden angeschaut: gilt als gesehen.
-            if let fin = s.finishedAt, f / 1000.0 > fin + 1.5, (s.phase == .done || s.phase == .question || s.phase == .error) {
-                s.acknowledged = true
+            if let fin = s.finishedAt, f / 1000.0 > fin + 1.5 { seenAfterFinish = true }
+        }
+        let hasResult = s.phase == .done || s.phase == .question || s.phase == .error
+        // In der App angeschaut, nachdem es fertig war: gilt als gesehen.
+        if seenAfterFinish && hasResult { s.acknowledged = true }
+        if let u = appUnread {
+            if u {
+                s.appUnreadSeen = true
+                // Die App sagt ungelesen und du hast nicht nach dem Fertigwerden reingeschaut: wieder zeigen.
+                if hasResult && !seenAfterFinish { s.acknowledged = false }
+            } else if s.appUnreadSeen == true {
+                // Der blaue Punkt ist weg: in der App gelesen.
+                s.appUnreadSeen = false
+                if hasResult { s.acknowledged = true }
             }
         }
         sessions[sid] = s
     }
 
-    /// Entfernt Sessions, die niemand mehr braucht.
+    /// Entfernt Sessions, die niemand mehr braucht. Offene Ergebnisse bleiben bis zu 7 Tage,
+    /// auch wenn der Prozess weg ist (Claude-App beendet, Rechner neu gestartet).
     func prune(now: TimeInterval) {
         for (sid, s) in sessions {
             let age = now - s.lastEventAt
-            if s.phase == .ended && (s.acknowledged || age > 120) { sessions.removeValue(forKey: sid); continue }
+            if s.isOpenResult { if age > 60 * 60 * 24 * 7 { sessions.removeValue(forKey: sid) }; continue }
+            if s.phase == .ended && age > 120 { sessions.removeValue(forKey: sid); continue }
             if s.acknowledged && !s.processAlive { sessions.removeValue(forKey: sid); continue }
-            if age > 60 * 60 * 24 { sessions.removeValue(forKey: sid); continue }
-            if s.phase == .idle && age > 60 * 60 * 3 && !s.processAlive { sessions.removeValue(forKey: sid) }
+            if s.phase == .idle && !s.processAlive { sessions.removeValue(forKey: sid); continue }
+            if age > 60 * 60 * 24 { sessions.removeValue(forKey: sid) }
         }
     }
 

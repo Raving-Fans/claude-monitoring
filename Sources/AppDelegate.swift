@@ -198,20 +198,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
                 "source": AppDelegate.sourceName(s),
                 "renamed": s.customTitle != nil,
                 "marked": s.hostId.map { marked.contains($0) } ?? false,
+                "unread": s.hostId.map { marks.auto.contains($0) } ?? false,
             ]
             if let h = s.hostId, marked.contains(h) { covered.insert(h) }
             if let p = s.progress { d["progress"] = ["done": p.done, "total": p.total, "current": p.current ?? ""] }
             return d
         }
         // Als ungelesen markierte Chats ohne laufende Session: eigene Kachel aus den Desktop-Metadaten.
-        for host in marks.explicit where !covered.contains(host) {
+        // Dazu ungelesene Chats der Claude-App (blauer Punkt), ohne Routinen und nicht aelter als unreadMaxDays.
+        var extra: [(String, Bool)] = marks.explicit.filter { !covered.contains($0) }.map { ($0, true) }
+        let hostsInStore = Set(store.sessions.values.compactMap { $0.hostId })
+        for host in marks.auto where !covered.contains(host) && !hostsInStore.contains(host) && !marked.contains(host) { extra.append((host, false)) }
+        for (host, isExplicit) in extra {
             guard let m = meta.read(hostId: host), !m.isArchived else { continue }
             let at = (m.lastActivityMs ?? 0) / 1000
+            if !isExplicit && (m.isRoutine || now - at > Double(config.unreadMaxDays) * 86400) { continue }
             list.append([
-                "id": "mark:\(host)", "title": (m.title?.isEmpty == false ? m.title! : "Chat ohne Titel"), "project": "", "phase": "marked",
+                "id": "mark:\(host)", "title": (m.title?.isEmpty == false ? m.title! : "Chat ohne Titel"), "project": "", "phase": isExplicit ? "marked" : "unread",
                 "activity": "", "detail": "", "startedAt": at, "turnStartedAt": 0, "finishedAt": 0, "lastEventAt": at,
                 "toolCount": 0, "subagents": 0, "acknowledged": false, "alive": false, "attended": true, "desktop": true,
-                "source": "Desktop", "renamed": false, "marked": true,
+                "source": "Desktop", "renamed": false, "marked": isExplicit, "unread": !isExplicit,
             ])
         }
         var payload: [String: Any] = ["now": now, "sessions": list]
@@ -252,7 +258,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
     // MARK: Pflege: Prozesse pruefen, Desktop-Titel lesen, alte Eintraege entfernen
     private func housekeeping() {
         let now = Date().timeIntervalSince1970
-        var changed = false
+        // Zuerst den blauen Punkt der Claude-App lesen, damit die Sessions unten damit abgeglichen werden.
+        var changed = marks.refresh()
         let p = promoVisible(now)
         if p != promoOn { promoOn = p; changed = true }
         for s in store.sessions.values {
@@ -270,13 +277,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
                     store.detachHost(s.id); changed = true; continue
                 }
                 let before = store.sessions[s.id]
-                store.updateMeta(s.id, title: m.title, focusMs: m.lastFocusedMs, archived: m.isArchived)
+                let unread: Bool? = marks.loaded ? (marks.auto.contains(host) || marks.explicit.contains(host)) : nil
+                store.updateMeta(s.id, title: m.title, focusMs: m.lastFocusedMs, archived: m.isArchived, appUnread: unread)
                 if let a = before, let b = store.sessions[s.id] {
                     if a.title != b.title || a.acknowledged != b.acknowledged || a.lastSeenFocusMs != b.lastSeenFocusMs { changed = true }
                 } else { changed = true }
             }
         }
-        if marks.refresh() { changed = true }
         let countBefore = store.sessions.count
         store.prune(now: now)
         if store.sessions.count != countBefore { changed = true }

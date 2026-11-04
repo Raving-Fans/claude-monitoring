@@ -19,9 +19,10 @@
   function kind(s) {
     if (s.phase === 'question' || s.phase === 'permission') return 'ask';
     if (s.phase === 'error') return 'err';
-    if (s.phase === 'done') return 'done';
+    if (s.phase === 'done' || s.phase === 'unread') return 'done';
     if (s.phase === 'working' && s.alive) return 'work';
     if (s.marked) return 'mark';
+    if (s.unread) return 'done';   // blauer Punkt in der Claude-App: Ergebnis liegt ungelesen vor
     return 'off';
   }
   function word(s) {
@@ -31,9 +32,10 @@
       case 'permission': return s.activity || 'Freigabe nötig';
       case 'done': return s.acknowledged ? 'Fertig, gesehen' : 'Fertig';
       case 'error': return 'Abgebrochen';
-      case 'idle': return s.marked ? 'Als ungelesen markiert' : (s.alive ? 'Wartet auf dich' : 'Beendet');
+      case 'idle': return s.marked ? 'Als ungelesen markiert' : (s.unread ? 'Fertig, noch nicht gelesen' : 'Offen');
       case 'ended': return s.marked ? 'Als ungelesen markiert' : 'Beendet';
       case 'marked': return 'Als ungelesen markiert';
+      case 'unread': return 'Fertig, noch nicht gelesen';
     }
     return s.activity || '';
   }
@@ -56,7 +58,8 @@
     if (m < 60) return 'vor ' + m + ' Min';
     const h = Math.floor(m / 60);
     if (h < 24) return 'vor ' + h + ' Std';
-    return 'vor ' + Math.floor(h / 24) + ' Tagen';
+    const d = Math.floor(h / 24);
+    return d === 1 ? 'vor 1 Tag' : 'vor ' + d + ' Tagen';
   }
   function now() { return Date.now() / 1000 - clockOffset; }
   function timeText(s) {
@@ -73,7 +76,9 @@
       const k = kind(s);
       // Als ungelesen markierte Chats bleiben sichtbar, bis die Markierung in der Claude-App weg ist.
       if (k === 'mark') { marked.push(s); continue; }
-      const needs = (!s.acknowledged || s.marked) && (k === 'ask' || k === 'err' || k === 'done');
+      // Offener Chat ohne Ergebnis (gestartet oder in der App angeklickt): nichts zu tun, nicht anzeigen.
+      if ((s.phase === 'idle' || s.phase === 'ended') && !s.unread) continue;
+      const needs = (!s.acknowledged || s.marked || s.unread) && (k === 'ask' || k === 'err' || k === 'done');
       // Gesehene oder leere Sessions nach 30 Minuten Ruhe ausblenden, der Prozess darf weiterleben.
       const quiet = t - s.lastEventAt > 1800;
       if (!needs && k !== 'work' && (s.acknowledged || s.phase === 'idle' || s.phase === 'ended') && quiet) continue;
@@ -170,7 +175,7 @@
   function renderMini() {
     if (!miniBuilt) buildMini();
     const { you, run, bg, marked } = group(state.sessions);
-    const tiles = [...you, ...marked, ...run].filter((s) => s.marked || !(s.acknowledged && kind(s) !== 'work'));
+    const tiles = [...you, ...marked, ...run].filter((s) => s.marked || s.unread || !(s.acknowledged && kind(s) !== 'work'));
     const working = tiles.filter((s) => kind(s) === 'work').length;
     const asks = you.filter((s) => kind(s) === 'ask' || kind(s) === 'err').length;
     const dones = you.filter((s) => kind(s) === 'done').length;

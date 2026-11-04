@@ -9,6 +9,7 @@ struct DesktopMeta {
     var cliSessionId: String?
     var priorCliSessionIds: [String] = []
     var lastActivityMs: Double?
+    var isRoutine: Bool = false     // Lauf einer geplanten Aufgabe
 }
 
 final class DesktopMetadata {
@@ -33,7 +34,8 @@ final class DesktopMetadata {
             isArchived: (obj["isArchived"] as? Bool) ?? false,
             cliSessionId: obj["cliSessionId"] as? String,
             priorCliSessionIds: (obj["priorCliSessionIds"] as? [String]) ?? [],
-            lastActivityMs: obj["lastActivityAt"] as? Double
+            lastActivityMs: obj["lastActivityAt"] as? Double,
+            isRoutine: (obj["scheduledTaskId"] as? String).map { !$0.isEmpty } ?? false
         )
         metaCache[hostId] = (mtime, meta)
         return meta
