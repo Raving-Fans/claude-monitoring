@@ -63,6 +63,18 @@ do {
     check(st.sessions["d"]?.acknowledged == true, "nach Fertig angesehen, Punkt noch da (Verzoegerung): bleibt gesehen")
 }
 
+// 4b) Im Deck abgehakt, App hat den blauen Punkt noch (Verzoegerung): bleibt abgehakt
+do {
+    let st = Store()
+    st.apply(ev("g", "UserPromptSubmit", 100, ["prompt": "x"]))
+    st.apply(ev("g", "Stop", 200, ["last": "Fertig."]))
+    st.acknowledge("g")
+    st.updateMeta("g", title: nil, focusMs: 150 * 1000, archived: false, appUnread: true)
+    check(st.sessions["g"]?.acknowledged == true, "im Deck abgehakt, Punkt noch da: kommt nicht zurueck")
+    st.apply(ev("g", "UserPromptSubmit", 300, ["prompt": "weiter"]))
+    check(st.sessions["g"]?.acknowledged == false, "neuer Prompt: wieder offen")
+}
+
 // 5) Abgebrochene Arbeit beim Beenden der App: beendet und verschwindet
 do {
     let st = Store()

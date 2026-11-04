@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
     private var log: EventLog!
     private let meta = DesktopMetadata()
     private let marks = UnreadMarks()
+    private var locallyRead: [String: TimeInterval] = [:]   // im Deck angeklickte Ungelesen-Kacheln
     private var config: Config!
     private var tick: Timer?
     private var renderWork: DispatchWorkItem?
@@ -45,7 +46,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
 
         registerHotKey()
         marks.refresh()
-        tick = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in self?.housekeeping() }
+        // Alle 2 Sekunden: Prozesse, Titel, "angesehen" und blauer Punkt der App (alles nur Datei-Stat, sehr billig).
+        tick = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in self?.housekeeping() }
         housekeeping()
         scheduleRender(force: true)
         installSignals()
@@ -198,7 +200,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
                 "source": AppDelegate.sourceName(s),
                 "renamed": s.customTitle != nil,
                 "marked": s.hostId.map { marked.contains($0) } ?? false,
-                "unread": s.hostId.map { marks.auto.contains($0) } ?? false,
+                // Blauer Punkt zaehlt nur, solange du den Chat weder abgehakt noch in den letzten 90 s angesehen hast
+                // (die App loescht den Punkt bis zu einer Minute verspaetet).
+                "unread": (s.hostId.map { marks.auto.contains($0) } ?? false) && !s.acknowledged
+                    && !((s.lastSeenFocusMs ?? 0) / 1000 > now - 90),
             ]
             if let h = s.hostId, marked.contains(h) { covered.insert(h) }
             if let p = s.progress { d["progress"] = ["done": p.done, "total": p.total, "current": p.current ?? ""] }
@@ -210,9 +215,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
         let hostsInStore = Set(store.sessions.values.compactMap { $0.hostId })
         for host in marks.auto where !covered.contains(host) && !hostsInStore.contains(host) && !marked.contains(host) { extra.append((host, false)) }
         for (host, isExplicit) in extra {
+            if locallyRead[host] != nil { continue }   // gerade angeklickt, die App zieht den Punkt noch nach
             guard let m = meta.read(hostId: host), !m.isArchived else { continue }
             let at = (m.lastActivityMs ?? 0) / 1000
             if !isExplicit && (m.isRoutine || now - at > Double(config.unreadMaxDays) * 86400) { continue }
+            // In der App angesehen, nachdem zuletzt etwas passiert ist: gelesen, auch wenn der Punkt noch nachhaengt.
+            if !isExplicit, let f = m.lastFocusedMs, f / 1000 > at + 1 || f / 1000 > now - 90 { continue }
             list.append([
                 "id": "mark:\(host)", "title": (m.title?.isEmpty == false ? m.title! : "Chat ohne Titel"), "project": "", "phase": isExplicit ? "marked" : "unread",
                 "activity": "", "detail": "", "startedAt": at, "turnStartedAt": 0, "finishedAt": 0, "lastEventAt": at,
@@ -260,6 +268,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
         let now = Date().timeIntervalSince1970
         // Zuerst den blauen Punkt der Claude-App lesen, damit die Sessions unten damit abgeglichen werden.
         var changed = marks.refresh()
+        // Lokal ausgeblendete Kacheln vergessen, sobald die App den Punkt geloescht hat (oder nach 10 Minuten).
+        for (host, t) in locallyRead where (!marks.auto.contains(host) && !marks.explicit.contains(host)) || now - t > 600 {
+            locallyRead.removeValue(forKey: host)
+        }
         let p = promoVisible(now)
         if p != promoOn { promoOn = p; changed = true }
         for s in store.sessions.values {
@@ -360,6 +372,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
             if sid.hasPrefix("mark:"), let url = URL(string: "claude://claude.ai/epitaxy/\(sid.dropFirst(5))") {
                 if from.mode == .full { full.hide() }
                 NSWorkspace.shared.open(url)
+                // Sofort ausblenden, nicht warten, bis die App ihren blauen Punkt nach bis zu einer Minute loescht.
+                locallyRead[String(sid.dropFirst(5))] = Date().timeIntervalSince1970
+                scheduleRender(force: true)
                 return
             }
             guard let s = store.sessions[sid] else { return }

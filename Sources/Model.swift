@@ -254,11 +254,11 @@ final class Store {
         let hasResult = s.phase == .done || s.phase == .question || s.phase == .error
         // In der App angeschaut, nachdem es fertig war: gilt als gesehen.
         if seenAfterFinish && hasResult { s.acknowledged = true }
+        // Gesehen bleibt gesehen bis zum naechsten Prompt. Der blaue Punkt der App kommt bis zu
+        // einer Minute verspaetet und darf eine schon abgehakte Kachel nicht zurueckholen.
         if let u = appUnread {
             if u {
                 s.appUnreadSeen = true
-                // Die App sagt ungelesen und du hast nicht nach dem Fertigwerden reingeschaut: wieder zeigen.
-                if hasResult && !seenAfterFinish { s.acknowledged = false }
             } else if s.appUnreadSeen == true {
                 // Der blaue Punkt ist weg: in der App gelesen.
                 s.appUnreadSeen = false
