@@ -40,14 +40,17 @@ struct Session: Codable {
     var pendingAsk: String?     // ask aus wrap_up, bis Stop kommt
     var lastSeenFocusMs: Double?
     var appUnreadSeen: Bool?    // stand schon mit blauem Punkt in der Claude-App
+    var isRoutine: Bool?        // Lauf einer geplanten Aufgabe (laut Claude-App), gehoert nicht ins Widget
 
     /// Ergebnis liegt vor und wurde noch nicht angesehen.
-    var isOpenResult: Bool { !acknowledged && (phase == .done || phase == .question || phase == .error) }
+    var isOpenResult: Bool { isRoutine != true && !acknowledged && (phase == .done || phase == .question || phase == .error) }
 
     var hostId: String? { env["host"] }
     var isDesktop: Bool { env["entry"] == "claude-desktop" || hostId != nil }
     /// Laeuft die Session fuer einen Menschen vor dem Bildschirm (sonst Routine/Cron)?
     var attended: Bool {
+        // Geplante Aufgaben melden sich auch als "jemand sitzt davor", sind aber Hintergrund.
+        if isRoutine == true { return false }
         if env["attended"] == "1" { return true }
         if let tty = env["tty"], !tty.isEmpty { return true }
         if isDesktop { return env["attended"] != nil ? env["attended"] == "1" : lastSeenFocusMs != nil }
@@ -242,9 +245,10 @@ final class Store {
     }
 
     /// appUnread: blauer Punkt der Claude-App (nil = unbekannt, z. B. Speicher nicht lesbar).
-    func updateMeta(_ sid: String, title: String?, focusMs: Double?, archived: Bool, appUnread: Bool? = nil) {
+    func updateMeta(_ sid: String, title: String?, focusMs: Double?, archived: Bool, appUnread: Bool? = nil, routine: Bool? = nil) {
         guard var s = sessions[sid] else { return }
         if archived { sessions.removeValue(forKey: sid); return }
+        if let r = routine { s.isRoutine = r }
         if let t = title, !t.isEmpty { s.title = t }
         var seenAfterFinish = false
         if let f = focusMs {
@@ -273,6 +277,11 @@ final class Store {
     func prune(now: TimeInterval) {
         for (sid, s) in sessions {
             let age = now - s.lastEventAt
+            // Routinen: nur waehrend sie laufen interessant, danach nach 10 Minuten weg.
+            if s.isRoutine == true {
+                if !(s.phase == .working && s.processAlive) && age > 600 { sessions.removeValue(forKey: sid) }
+                continue
+            }
             if s.isOpenResult { if age > 60 * 60 * 24 * 7 { sessions.removeValue(forKey: sid) }; continue }
             if s.phase == .ended && age > 120 { sessions.removeValue(forKey: sid); continue }
             if s.acknowledged && !s.processAlive { sessions.removeValue(forKey: sid); continue }

@@ -290,9 +290,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
                 }
                 let before = store.sessions[s.id]
                 let unread: Bool? = marks.loaded ? (marks.auto.contains(host) || marks.explicit.contains(host)) : nil
-                store.updateMeta(s.id, title: m.title, focusMs: m.lastFocusedMs, archived: m.isArchived, appUnread: unread)
+                store.updateMeta(s.id, title: m.title, focusMs: m.lastFocusedMs, archived: m.isArchived, appUnread: unread, routine: m.isRoutine)
                 if let a = before, let b = store.sessions[s.id] {
-                    if a.title != b.title || a.acknowledged != b.acknowledged || a.lastSeenFocusMs != b.lastSeenFocusMs { changed = true }
+                    if a.title != b.title || a.acknowledged != b.acknowledged || a.lastSeenFocusMs != b.lastSeenFocusMs || a.isRoutine != b.isRoutine || a.appUnreadSeen != b.appUnreadSeen { changed = true }
                 } else { changed = true }
             }
         }

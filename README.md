@@ -57,6 +57,7 @@ Im großen Deck: `↑` `↓` wählen, `↩` reinspringen, `⌫` abhaken, `R` umb
 - Einen alten Chat in der App anzuklicken ändert nichts an seinem Status.
 - Laufende Chats ohne neues Ergebnis blendet das Widget aus, damit nur bleibt, was dich braucht.
 - Was "gelesen" heißt, entscheidet der blaue Punkt der Claude-Desktop-App. Ungelesene Chats erscheinen als "Fertig", auch wenn sie vor der Installation entstanden sind. Geplante Aufgaben bleiben draußen, ebenso Chats, die älter als `unreadMaxDays` sind (Standard 7 Tage).
+- Geplante Aufgaben (Routinen) zählen als Hintergrund: nie im Widget und nie als offenes Ergebnis. Im großen Deck siehst du sie nur, während sie laufen, und 10 Minuten danach.
 
 ### Einstellungen
 

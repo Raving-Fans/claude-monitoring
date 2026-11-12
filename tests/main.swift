@@ -75,6 +75,20 @@ do {
     check(st.sessions["g"]?.acknowledged == false, "neuer Prompt: wieder offen")
 }
 
+// 4c) Routine-Lauf: nie im Widget, nie offenes Ergebnis, nach 10 Minuten weg
+do {
+    let st = Store()
+    st.apply(ev("r", "UserPromptSubmit", 100, ["prompt": "Morgenlauf"]))
+    st.updateMeta("r", title: "Sales-Ref Morgenlauf", focusMs: nil, archived: false, routine: true)
+    check(st.sessions["r"]?.attended == false, "Routine zaehlt als Hintergrund, obwohl sie sich als beaufsichtigt meldet")
+    st.apply(ev("r", "Stop", 200, ["last": "Fertig."]))
+    check(st.sessions["r"]?.isOpenResult == false, "fertige Routine ist kein offenes Ergebnis")
+    st.prune(now: 200 + 300)
+    check(st.sessions["r"] != nil, "5 Minuten nach dem Lauf noch da (grosses Deck)")
+    st.prune(now: 200 + 700)
+    check(st.sessions["r"] == nil, "nach 10 Minuten aufgeraeumt")
+}
+
 // 5) Abgebrochene Arbeit beim Beenden der App: beendet und verschwindet
 do {
     let st = Store()
