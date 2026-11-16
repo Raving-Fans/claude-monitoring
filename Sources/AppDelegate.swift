@@ -10,6 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
     private var log: EventLog!
     private let meta = DesktopMetadata()
     private let marks = UnreadMarks()
+    private let cloud = CloudSessions()
+    private var cloudRead: [String: TimeInterval] = [:]   // im Deck angeklickte Cloud-Kacheln, bis die App nachzieht
     private var locallyRead: [String: TimeInterval] = [:]   // im Deck angeklickte Ungelesen-Kacheln
     private var config: Config!
     private var tick: Timer?
@@ -228,9 +230,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
                 "source": "Desktop", "renamed": false, "marked": isExplicit, "unread": !isExplicit,
             ])
         }
+        // Cloud-Sessions aus dem Zwischenspeicher der Claude-App. "Arbeitet" nur bei frischem Stand,
+        // fertig und Rueckfrage bis gelesen. Routinen bleiben draussen.
+        let cloudFresh = now - cloud.dataUpdatedAt < 15 * 60
+        for c in cloud.sessions where !c.isRoutine && cloudRead[c.id] == nil {
+            let kind = c.kind
+            if kind == .working { if !cloudFresh { continue } } else if !c.unread { continue }
+            let phase: String
+            switch kind { case .working: phase = "working"; case .question: phase = "question"; case .error: phase = "error"; case .done: phase = "done" }
+            list.append([
+                "id": "cloud:\(c.id)", "title": c.title, "project": c.repo.split(separator: "/").last.map(String.init) ?? "",
+                "phase": phase, "activity": kind == .working ? "Arbeitet in der Cloud" : "", "detail": "",
+                "startedAt": c.updatedAt, "turnStartedAt": c.updatedAt, "finishedAt": kind == .working ? 0 : c.updatedAt, "lastEventAt": c.updatedAt,
+                "toolCount": 0, "subagents": 0, "acknowledged": false, "alive": kind == .working, "attended": true, "desktop": false,
+                "source": "Cloud", "renamed": false, "marked": false, "unread": false, "cloud": true,
+            ])
+        }
         var payload: [String: Any] = ["now": now, "sessions": list]
         if promoOn { payload["promo"] = true }
         if case .unreadable(let why) = marks.status { payload["warning"] = why }
+        else if case .unreadable(let why) = cloud.status { payload["warning"] = why }
         guard let data = try? JSONSerialization.data(withJSONObject: payload), let json = String(data: data, encoding: .utf8) else { return }
         if !force && json == lastRenderedJSON { return }
         lastRenderedJSON = json
@@ -268,6 +287,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
         let now = Date().timeIntervalSince1970
         // Zuerst den blauen Punkt der Claude-App lesen, damit die Sessions unten damit abgeglichen werden.
         var changed = marks.refresh()
+        if cloud.refresh() { changed = true }
+        // Angeklickte Cloud-Kacheln vergessen, sobald die App sie als gelesen fuehrt (oder nach 10 Minuten).
+        for (id, t) in cloudRead where !(cloud.sessions.first { $0.id == id }?.unread ?? false) || now - t > 600 {
+            cloudRead.removeValue(forKey: id)
+        }
         // Lokal ausgeblendete Kacheln vergessen, sobald die App den Punkt geloescht hat (oder nach 10 Minuten).
         for (host, t) in locallyRead where (!marks.auto.contains(host) && !marks.explicit.contains(host)) || now - t > 600 {
             locallyRead.removeValue(forKey: host)
@@ -369,6 +393,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
         let sid = payload["id"] as? String ?? ""
         switch action {
         case "jump":
+            if sid.hasPrefix("cloud:") {
+                // Cloud-Sessions oeffnen sich ueber die dokumentierte Web-Adresse.
+                let id = String(sid.dropFirst(6))
+                if from.mode == .full { full.hide() }
+                if let url = URL(string: "https://claude.ai/code/\(id)") { NSWorkspace.shared.open(url) }
+                cloudRead[id] = Date().timeIntervalSince1970
+                scheduleRender(force: true)
+                return
+            }
             if sid.hasPrefix("mark:"), let url = URL(string: "claude://claude.ai/epitaxy/\(sid.dropFirst(5))") {
                 if from.mode == .full { full.hide() }
                 NSWorkspace.shared.open(url)
@@ -388,8 +421,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
                 scheduleRender(force: true)
             }
         case "ack":
+            if sid.hasPrefix("cloud:") { cloudRead[String(sid.dropFirst(6))] = Date().timeIntervalSince1970; scheduleRender(force: true); return }
             store.acknowledge(sid); log.scheduleSave(); scheduleRender(force: true)
         case "remove":
+            if sid.hasPrefix("cloud:") { cloudRead[String(sid.dropFirst(6))] = Date().timeIntervalSince1970; scheduleRender(force: true); return }
             store.remove(sid); log.scheduleSave(); scheduleRender(force: true)
         case "rename":
             store.rename(sid, (payload["title"] as? String) ?? ""); log.scheduleSave(); scheduleRender(force: true)

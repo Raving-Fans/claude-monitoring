@@ -150,7 +150,8 @@
   }
   function tileHTML(s) {
     const k = kind(s);
-    const sub = s.phase === 'working' && s.alive ? (s.activity || 'Arbeitet') : word(s);
+    let sub = s.phase === 'working' && s.alive ? (s.activity || 'Arbeitet') : word(s);
+    if (s.cloud && !/Cloud/.test(sub)) sub += ' · Cloud';
     const detail = s.phase === 'working' ? (s.progress && s.progress.total ? `${s.progress.done}/${s.progress.total} · ${s.progress.current || ''}` : '') : detailText(s);
     return `<span class="mdot"></span>
       <div class="mtext"><div class="mtitle">${esc(s.title)}</div><div class="msub">${esc(sub)}</div></div>

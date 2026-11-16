@@ -108,5 +108,53 @@ do {
     check(st.sessions["f"]?.phase == .question, "Rueckfrage bleibt nach App-Ende")
 }
 
+// 7) Cloud-Sessions aus dem Zwischenspeicher der Claude-App (synthetische Daten aus tests/make_cloud_fixture.js)
+do {
+    let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    let v8 = [UInt8](try! Data(contentsOf: here.appendingPathComponent("fixtures/cloud-cache.v8")))
+    let root = try! V8Reader(v8).read()
+    let (list, updated) = CloudSessions.extract(root)
+    let byId = Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0) })
+    check(updated == 1794566000, "Cloud: Stand des Caches gelesen")
+    check(byId["session_archiv"] == nil, "Cloud: archivierte Session bleibt draussen")
+    check(byId["session_frage"]?.title == "Prüfung der Größe", "Cloud: Umlaute im Titel")
+    check(byId["session_laeuft"]?.title == "Läuft 🚀 gerade", "Cloud: Emoji im Titel")
+    check(byId["session_frage"]?.kind == .question, "Cloud: need_input ist Rueckfrage")
+    check(byId["session_laeuft"]?.kind == .working, "Cloud: running ist arbeitet")
+    check(byId["session_fertig"]?.kind == .done && byId["session_fertig"]?.unread == true, "Cloud: fertig und ungelesen")
+    check(byId["session_gelesen"]?.unread == false, "Cloud: gelesen")
+    check(byId["session_routine"]?.isRoutine == true, "Cloud: Routine erkannt")
+    check(abs((byId["session_fertig"]?.updatedAt ?? 0) - 1794829663.807) < 0.01, "Cloud: Zeit mit Mikrosekunden")
+
+    // Verpackung wie in der echten App: 0xFF 0x11 0x02 + Snappy( 0xFF 0x15 0xFE + 12 Bytes + V8 )
+    let inner: [UInt8] = [0xFF, 0x15, 0xFE] + [UInt8](repeating: 0, count: 12) + v8
+    func snappyLiteral(_ b: [UInt8]) -> [UInt8] {
+        var out: [UInt8] = []
+        var n = b.count
+        repeat { out.append(UInt8(n & 0x7F) | (n > 0x7F ? 0x80 : 0)); n >>= 7 } while n > 0
+        var i = 0
+        while i < b.count {
+            let len = min(i == 0 ? 60 : 65536, b.count - i)
+            out += len <= 60 ? [UInt8((len - 1) << 2)] + b[i..<i + len] : [0xF4, UInt8((len - 1) & 0xFF), UInt8((len - 1) >> 8)] + b[i..<i + len]
+            i += len
+        }
+        return out
+    }
+    let wrapped: [UInt8] = [0xFF, 0x11, 0x02] + snappyLiteral(inner)
+    check(CloudSessions.unwrap(wrapped) == v8, "Cloud: Blink-Kopf und Snappy entpackt, auch wenn der V8-Kopf im Klartext-Literal steht")
+    check(CloudSessions.unwrap(inner) == v8, "Cloud: unkomprimiert entpackt")
+
+    // Ganzer Weg ueber einen Ordner
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cloudtest-\(UUID().uuidString)/4/f2")
+    try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try! Data(wrapped).write(to: dir.appendingPathComponent("f2f9"))
+    let reader = CloudSessions(dir: dir.deletingLastPathComponent().deletingLastPathComponent())
+    check(reader.refresh() && reader.sessions.count == 5 && reader.status == .ok, "Cloud: aus Datei gelesen")
+    check(reader.refresh() == false, "Cloud: unveraenderte Datei wird nicht neu gelesen")
+
+    // Kaputte Daten: Fehler statt Absturz
+    check((try? V8Reader([0xFF, 0x10, 0x6F, 0x22, 0x01, 0x61, 0xEE]).read()) == nil, "Cloud: unbekanntes Format wirft Fehler")
+}
+
 print(failures == 0 ? "\nAlle Tests gruen." : "\n\(failures) Test(s) rot.")
 exit(failures == 0 ? 0 : 1)

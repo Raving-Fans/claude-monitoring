@@ -67,11 +67,21 @@ In `~/.claude-deck/config.json`, zum Beispiel `"hotkey": "cmd+shift+k"`, `"theme
 
 Ab und zu, höchstens alle paar Tage für eine halbe Stunde, erscheint unten im Widget eine Kachel von Raving Fans mit einem Link zu unserer Website. Das ist der Deal für ein Werkzeug, das nichts kostet. Ein Klick aufs ✕ blendet sie für eine Woche aus. Ganz abschalten: `"promo": false` in `config.json`.
 
+### Cloud-Sessions
+
+Auch Sessions, die in der Cloud laufen (gestartet in der Claude-Desktop-App oder auf claude.ai/code), zeigt das Widget an, mit dem Zusatz "Cloud" in der Kachel.
+
+- Rückfrage, Fertig oder Fehler stehen da, solange die Claude-App die Session als ungelesen führt.
+- "Arbeitet" zeigt das Widget nur, wenn der Stand höchstens 15 Minuten alt ist.
+- Die Liste kommt aus dem Zwischenspeicher der Desktop-App. Die App aktualisiert ihn nur ab und zu, rechne mit einigen Minuten bis zu einer Viertelstunde Verzögerung. Ohne laufende Desktop-App gibt es keine Cloud-Kacheln.
+- Ein Klick öffnet die Session im Browser.
+- Geplante Aufgaben bleiben auch hier draußen.
+
 ## Wie es funktioniert
 
 1. Claude Code ruft bei jedem Schritt einer Session sogenannte Hooks auf. Claude Monitoring hängt dort ein kleines Skript ein, das eine kurze Zeile nach `~/.claude-deck/events.jsonl` schreibt. Es läuft im Hintergrund, bremst die Session nicht und gibt Claude nichts zurück.
 2. Die App liest diese Datei laufend mit und zeigt pro Session den aktuellen Stand.
-3. Titel von Desktop-Sessions und deine Ungelesen-Markierungen liest sie aus den Daten der Claude-Desktop-App.
+3. Titel von Desktop-Sessions, deine Ungelesen-Markierungen und die Liste der Cloud-Sessions liest sie aus den Daten der Claude-Desktop-App.
 
 ## Datenschutz
 
@@ -81,7 +91,7 @@ Alles bleibt auf deinem Mac. Die App selbst geht nicht ins Internet. Der einzige
 
 - **Kein Apple-Zertifikat.** Die App ist nicht von Apple notarisiert. Deshalb kommt sie nicht als fertige Datei, sondern wird auf deinem Mac aus dem Quellcode gebaut. Der Vorteil: Du kannst jede Zeile lesen, und macOS zeigt keine Warnung.
 - **Inoffizielle Schnittstellen der Claude-App.** Sitzungstitel, Ungelesen-Markierungen und der Sprung in Desktop-Sessions nutzen interne Daten und Links der Claude-Desktop-App. Die sind nicht dokumentiert und können sich mit jedem App-Update ändern. Fällt das Lesen der Markierungen aus, zeigt das Widget einen gelben Hinweis, der Rest läuft weiter. Sobald es einen Fix gibt, kommt er über die automatischen Updates.
-- **Nur lokale Sessions.** Claude im Browser (claude.ai) und Cloud-Sessions haben keine Hooks und tauchen nicht auf.
+- **Cloud-Sessions mit Verzögerung.** Sie erscheinen nur, solange die Claude-Desktop-App läuft, und mit einigen Minuten bis zu einer Viertelstunde Verzögerung. Normale Chats im Browser auf claude.ai tauchen gar nicht auf.
 - **Sprung ins Terminal** klappt punktgenau mit Terminal.app und iTerm2. Bei VS Code, Cursor und Windsurf öffnet sich das Projektfenster, bei anderen Programmen kommt nur die App nach vorne.
 - **Markierungen mit Verzögerung.** Die Desktop-App speichert Ungelesen-Markierungen mit bis zu einer Minute Verzögerung.
 - **Nur macOS.** Kein Windows, kein Linux.
