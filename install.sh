@@ -25,8 +25,9 @@ main() {
   [ "$(uname -s)" = "Darwin" ] || { echo "   Läuft nur auf macOS."; exit 1; }
   local major; major=$(sw_vers -productVersion | cut -d. -f1)
   if [ "${major:-0}" -lt 13 ]; then echo "   macOS 13 oder neuer nötig."; exit 1; fi
-  if ! xcode-select -p >/dev/null 2>&1 || ! command -v swiftc >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
-    echo "   Die Xcode Command Line Tools fehlen (gratis von Apple, darin stecken Swift und git)."
+  # Wirklich ausprobieren: nach einem macOS-Update liegen die Programme oft noch da, laufen aber nicht mehr.
+  if ! xcode-select -p >/dev/null 2>&1 || ! swiftc --version >/dev/null 2>&1 || ! git --version >/dev/null 2>&1; then
+    echo "   Die Xcode Command Line Tools fehlen oder passen nach einem macOS-Update nicht mehr (gratis von Apple, darin stecken Swift und git)."
     echo "   Gleich öffnet sich ein Fenster von macOS. Dort auf Installieren klicken (5 bis 10 Minuten)."
     echo "   Danach diesen Befehl noch einmal ausführen."
     xcode-select --install >/dev/null 2>&1 || true
@@ -53,7 +54,7 @@ main() {
 
   echo "3/5 App bauen (dauert etwa eine Minute)"
   if ! "$SRC/scripts/build.sh" > "$DATA/build.log" 2>&1; then
-    echo "   Build fehlgeschlagen. Details: $DATA/build.log"; exit 1
+    build_failed "$DATA/build.log" "$APP_DST" "$TEST"; exit 1
   fi
   mkdir -p "$HOME/Applications"
   if [ -z "$TEST" ] && pgrep -x SessionDeck >/dev/null; then pkill -x SessionDeck || true; sleep 0.5; fi
@@ -79,6 +80,27 @@ main() {
     echo "Deinstallieren: bash ~/.claude-deck/src/uninstall.sh"
   else
     echo "Die App ist nicht gestartet. Details: ~/.claude-deck/app.log"; exit 1
+  fi
+}
+
+# Zeigt den Fehler direkt im Terminal (der Ordner ~/.claude-deck ist im Finder unsichtbar)
+# und lässt eine schon installierte Version weiterlaufen.
+build_failed() {
+  local log="$1" app="$2" test="$3"
+  echo "   Build fehlgeschlagen. Die letzten Zeilen:"
+  echo ""
+  tail -n 15 "$log" | sed 's/^/     /'
+  echo ""
+  if grep -qiE "sdk|could not build module|compiled with|xcrun|toolchain" "$log"; then
+    echo "   Das sieht nach veralteten Command Line Tools aus, typisch nach einem macOS-Update."
+    echo "   Lösung: Systemeinstellungen, Allgemein, Softwareupdate, dort das Update für die"
+    echo "   Command Line Tools installieren. Danach diesen Befehl noch einmal ausführen."
+  else
+    echo "   Bitte diese Zeilen auf github.com/Raving-Fans/claude-monitoring/issues melden, dann schauen wir drauf."
+  fi
+  echo "   Ganzes Protokoll: ~/.claude-deck/build.log (im Terminal: open -e ~/.claude-deck/build.log)"
+  if [ -z "$test" ] && [ -d "$app" ]; then
+    open "$app" 2>/dev/null && echo "   Deine bisherige Version von Claude Monitoring läuft weiter."
   fi
 }
 
