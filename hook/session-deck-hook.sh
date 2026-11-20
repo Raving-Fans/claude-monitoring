@@ -10,6 +10,8 @@ FILE="$DIR/events.jsonl"
 
 IN=$(cat 2>/dev/null)
 [ -n "$IN" ] || exit 0
+# jq: zuerst die vom Installer mitgebrachte Kopie, dann Homebrew (fehlt oft im PATH der Hooks)
+PATH="$DIR/bin:$PATH:/opt/homebrew/bin:/usr/local/bin"
 command -v jq >/dev/null 2>&1 || exit 0
 
 TS=$(date +%s)

@@ -20,6 +20,7 @@ main() {
   local TEST="${CM_TEST:-}"
 
   echo "Claude Monitoring wird installiert."
+  mkdir -p "$DATA"; chmod 700 "$DATA"
   echo "1/5 Voraussetzungen prüfen"
   [ "$(uname -s)" = "Darwin" ] || { echo "   Läuft nur auf macOS."; exit 1; }
   local major; major=$(sw_vers -productVersion | cut -d. -f1)
@@ -31,18 +32,16 @@ main() {
     xcode-select --install >/dev/null 2>&1 || true
     exit 1
   fi
-  if ! command -v jq >/dev/null 2>&1; then
-    echo "   jq fehlt (ab macOS 15 eingebaut). Installieren mit: brew install jq"
-    echo "   Danach diesen Befehl noch einmal ausführen."
-    exit 1
+  if ! command -v jq >/dev/null 2>&1 && ! command -v /opt/homebrew/bin/jq >/dev/null 2>&1 && [ ! -x "$DATA/bin/jq" ]; then
+    echo "   jq fehlt (erst ab macOS 15 eingebaut), wird mitgebracht"
+    install_jq "$DATA/bin" || exit 1
   fi
   if [ ! -d "$HOME/.claude" ] && ! command -v claude >/dev/null 2>&1 && [ ! -d "/Applications/Claude.app" ]; then
     echo "   Hinweis: Claude Code wurde nicht gefunden. Das Widget zeigt erst etwas, wenn Claude Code läuft."
   fi
-  echo "   macOS $(sw_vers -productVersion), Swift, git und jq vorhanden"
+  echo "   macOS $(sw_vers -productVersion), Swift, git und jq bereit"
 
   echo "2/5 Quellcode holen"
-  mkdir -p "$DATA"; chmod 700 "$DATA"
   if [ -d "$SRC/.git" ]; then
     git -C "$SRC" fetch -q origin main
     git -C "$SRC" reset -q --hard origin/main
@@ -81,6 +80,24 @@ main() {
   else
     echo "Die App ist nicht gestartet. Details: ~/.claude-deck/app.log"; exit 1
   fi
+}
+
+# Offizielles jq von github.com/jqlang/jq, feste Version, Prüfsumme gegen Manipulation.
+install_jq() {
+  local dir="$1" arch sum
+  case "$(uname -m)" in
+    arm64)  arch=arm64; sum=2d75340ba57a4b4b4c8708a21c2dc8e958a48aaa8bba13b27f77f6e4c0eca07e ;;
+    x86_64) arch=amd64; sum=e94b266e3c26690550006abe63152b782280f4e14374accdf04cbde844f00bc0 ;;
+    *) echo "   Unbekannte Prozessor-Art $(uname -m), jq bitte selbst installieren."; return 1 ;;
+  esac
+  mkdir -p "$dir"
+  if ! curl -fsSL -o "$dir/jq.tmp" "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-macos-$arch"; then
+    echo "   jq konnte nicht geladen werden. Internetverbindung prüfen und noch einmal versuchen."; rm -f "$dir/jq.tmp"; return 1
+  fi
+  if [ "$(shasum -a 256 "$dir/jq.tmp" | cut -d' ' -f1)" != "$sum" ]; then
+    echo "   jq-Download hat die falsche Prüfsumme, abgebrochen."; rm -f "$dir/jq.tmp"; return 1
+  fi
+  chmod +x "$dir/jq.tmp" && mv "$dir/jq.tmp" "$dir/jq"
 }
 
 install_agents() {

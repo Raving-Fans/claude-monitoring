@@ -24,7 +24,6 @@ Du willst vorher sehen, was da passiert? Gute Idee. [install.sh](install.sh) ist
 - Mac mit macOS 13 oder neuer (Apple Silicon oder Intel)
 - Claude Code, egal ob im Terminal, in VS Code oder Cursor oder in der Claude-Desktop-App
 - Xcode Command Line Tools, gratis von Apple. Fehlen sie, öffnet das Skript den Installer von macOS. Danach die Zeile oben einfach noch einmal ausführen.
-- jq. Ab macOS 15 schon an Bord, auf macOS 13 und 14 mit `brew install jq` nachrüsten.
 
 Beim ersten Start fragt macOS nach Mitteilungen, beim ersten Sprung in ein Terminal nach der Automation-Freigabe. Beides erlauben.
 
