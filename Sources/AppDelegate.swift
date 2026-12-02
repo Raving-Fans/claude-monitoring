@@ -394,10 +394,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, DeckBridgeDelegate, UN
         switch action {
         case "jump":
             if sid.hasPrefix("cloud:") {
-                // Cloud-Sessions oeffnen sich ueber die dokumentierte Web-Adresse.
+                // In der Desktop-App, wenn installiert (sie kennt die Route code/<id>), sonst im Browser.
                 let id = String(sid.dropFirst(6))
                 if from.mode == .full { full.hide() }
-                if let url = URL(string: "https://claude.ai/code/\(id)") { NSWorkspace.shared.open(url) }
+                if let app = URL(string: "claude://claude.ai/code/\(id)"), NSWorkspace.shared.urlForApplication(toOpen: app) != nil {
+                    NSWorkspace.shared.open(app)
+                } else if let url = URL(string: "https://claude.ai/code/\(id)") {
+                    NSWorkspace.shared.open(url)
+                }
                 cloudRead[id] = Date().timeIntervalSince1970
                 scheduleRender(force: true)
                 return

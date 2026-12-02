@@ -73,7 +73,7 @@ Auch Sessions, die in der Cloud laufen (gestartet in der Claude-Desktop-App oder
 - Rückfrage, Fertig oder Fehler stehen da, solange die Claude-App die Session als ungelesen führt.
 - "Arbeitet" zeigt das Widget nur, wenn der Stand höchstens 15 Minuten alt ist.
 - Die Liste kommt aus dem Zwischenspeicher der Desktop-App. Die App aktualisiert ihn nur ab und zu, rechne mit einigen Minuten bis zu einer Viertelstunde Verzögerung. Ohne laufende Desktop-App gibt es keine Cloud-Kacheln.
-- Ein Klick öffnet die Session im Browser.
+- Ein Klick öffnet die Session in der Claude-Desktop-App, ohne die App im Browser.
 - Geplante Aufgaben bleiben auch hier draußen.
 
 ## Wie es funktioniert
